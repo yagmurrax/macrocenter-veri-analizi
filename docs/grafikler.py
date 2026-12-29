@@ -1,7 +1,5 @@
 import matplotlib.pyplot as plt
 import seaborn as sns
-import numpy as np
-import os
 
 # Bordo & Altın Kurumsal Tema
 BORDO = "#6B0F1A"
@@ -10,6 +8,22 @@ ACIK_BORDO = "#9E2A38"
 ALTIN = "#D4AF37"
 KREM = "#FAF6F0"
 GRI = "#555555"
+
+
+def sayi_tr(n):
+    """Sayıyı Türkçe binlik ayraçlı formatta döndürür (ör. 12.345)."""
+    return f"{int(n):,}".replace(",", ".")
+
+
+def ozet_metrikler(df):
+    """Üstteki 4 özet kartı için temel istatistikleri hesaplar."""
+    return {
+        "toplam": len(df),
+        "ort_fiyat": float(df["fiyat"].mean()),
+        "en_yuksek": float(df["fiyat"].max()),
+        "ort_indirim": float(df["indirim_yuzde"].mean()) if "indirim_yuzde" in df.columns else 0.0,
+    }
+
 
 def _stil_uygula(ax, baslik, alt_baslik=None, x_etiket="", y_etiket=""):
     ax.set_facecolor(KREM)
@@ -30,31 +44,34 @@ def _stil_uygula(ax, baslik, alt_baslik=None, x_etiket="", y_etiket=""):
     ax.set_xlabel(x_etiket, color=KOYU_BORDO, fontsize=10, fontweight="bold", labelpad=8)
     ax.set_ylabel(y_etiket, color=KOYU_BORDO, fontsize=10, fontweight="bold", labelpad=8)
 
-def grafikleri_ciz(df, kayit_klasoru="macrocenter_proje/docs"):
-    os.makedirs(kayit_klasoru, exist_ok=True)
-    sns.set_theme(style="white")
 
-    # 1. Aylara Göre Ortalama Fiyat Trendi (Çizgi + Alan + Değer Noktaları)
+def grafik_aylik_fiyat(df):
+    """1. Aylara Göre Ortalama Fiyat Trendi"""
+    sns.set_theme(style="white")
     aylik = df.groupby("ay")["fiyat"].mean()
     fig, ax = plt.subplots(figsize=(11, 4.8))
-    ax.plot(aylik.index, aylik.values, color=BORDO, linewidth=2.5, marker="o", markersize=6, markerfacecolor=ALTIN, markeredgecolor=BORDO)
+    ax.plot(aylik.index, aylik.values, color=BORDO, linewidth=2.5, marker="o",
+            markersize=6, markerfacecolor=ALTIN, markeredgecolor=BORDO)
     ax.fill_between(aylik.index, aylik.values, color=BORDO, alpha=0.12)
 
-    # İlk, orta ve son noktalara değer etiketi ekle
-    for i in [0, len(aylik)//2, len(aylik)-1]:
-        ax.annotate(f"{aylik.values[i]:.1f} ₺", (aylik.index[i], aylik.values[i]),
-                    textcoords="offset points", xytext=(0, 10), ha="center",
-                    fontsize=8.5, fontweight="bold", color=KOYU_BORDO)
+    if len(aylik) > 0:
+        noktalar = sorted(set([0, len(aylik) // 2, len(aylik) - 1]))
+        for i in noktalar:
+            ax.annotate(f"{aylik.values[i]:.1f} ₺", (aylik.index[i], aylik.values[i]),
+                        textcoords="offset points", xytext=(0, 10), ha="center",
+                        fontsize=8.5, fontweight="bold", color=KOYU_BORDO)
 
     _stil_uygula(ax, "Aylara Göre Ortalama Ürün Fiyat Trendi",
                  "Türkiye Market Fiyat Paneli (2024–2026) — Genel fiyat artış eğilimi",
                  "Ay", "Ortalama Fiyat (₺)")
     plt.xticks(rotation=45, ha="right", fontsize=8.5)
     plt.tight_layout()
-    plt.savefig(f"{kayit_klasoru}/1_aylik_fiyat_trendi.png", dpi=300, bbox_inches="tight")
-    plt.show()
+    return fig
 
-    # 2. Fiyat Dağılımı (Histogram + Ortalama & Medyan Çizgisi)
+
+def grafik_fiyat_dagilimi(df):
+    """2. Fiyat Dağılımı (Histogram + Ortalama & Medyan Çizgisi)"""
+    sns.set_theme(style="white")
     sinir = df["fiyat"].quantile(0.98)
     temiz_fiyat = df[df["fiyat"] <= sinir]["fiyat"]
     ort = df["fiyat"].mean()
@@ -70,10 +87,12 @@ def grafikleri_ciz(df, kayit_klasoru="macrocenter_proje/docs"):
                  "Aşırı uç değerler (%2) hariç bırakılarak net dağılım gösterilmiştir",
                  "Fiyat (₺)", "Ürün Kayıt Sayısı")
     plt.tight_layout()
-    plt.savefig(f"{kayit_klasoru}/2_fiyat_dagilimi.png", dpi=300, bbox_inches="tight")
-    plt.show()
+    return fig
 
-    # 3. Marketlere Göre Ortalama Fiyat (Değer Etiketli Yatay Çubuk)
+
+def grafik_market_karsilastirma(df):
+    """3. Marketlere Göre Ortalama Fiyat"""
+    sns.set_theme(style="white")
     market_ort = df.groupby("market")["fiyat"].mean().sort_values()
     renkler = [ALTIN if "migros" in str(m).lower() or "macro" in str(m).lower() else BORDO for m in market_ort.index]
 
@@ -81,7 +100,7 @@ def grafikleri_ciz(df, kayit_klasoru="macrocenter_proje/docs"):
     bars = ax.barh(market_ort.index, market_ort.values, color=renkler, edgecolor=KOYU_BORDO, linewidth=0.6)
     for bar in bars:
         w = bar.get_width()
-        ax.text(w + 1, bar.get_y() + bar.get_height()/2, f"{w:.1f} ₺",
+        ax.text(w + 1, bar.get_y() + bar.get_height() / 2, f"{w:.1f} ₺",
                 va="center", ha="left", fontsize=9, fontweight="bold", color=KOYU_BORDO)
 
     _stil_uygula(ax, "Market Zincirlerine Göre Ortalama Fiyat Karşılaştırması",
@@ -90,14 +109,21 @@ def grafikleri_ciz(df, kayit_klasoru="macrocenter_proje/docs"):
     ax.grid(axis="x", linestyle="--", alpha=0.4, color="#BBBBBB")
     ax.grid(axis="y", visible=False)
     plt.tight_layout()
-    plt.savefig(f"{kayit_klasoru}/3_market_karsilastirma.png", dpi=300, bbox_inches="tight")
-    plt.show()
+    return fig
 
-    # 4. İndirim Oranı ve Fiyat İlişkisi (Sadece İndirimli Ürünler)
+
+def grafik_fiyat_indirim(df):
+    """4. İndirim Oranı ve Fiyat İlişkisi"""
+    sns.set_theme(style="white")
     indirimli = df[df["indirim_yuzde"] > 0]
-    ornek = indirimli.sample(min(2500, len(indirimli)), random_state=42)
-
     fig, ax = plt.subplots(figsize=(9, 4.5))
+
+    if indirimli.empty:
+        ax.text(0.5, 0.5, "Bu filtrede indirimli ürün bulunamadı.", ha="center", va="center", color=KOYU_BORDO)
+        ax.axis("off")
+        return fig
+
+    ornek = indirimli.sample(min(2500, len(indirimli)), random_state=42)
     scatter = ax.scatter(ornek["fiyat"], ornek["indirim_yuzde"],
                          c=ornek["indirim_yuzde"], cmap="YlOrRd",
                          edgecolors=KOYU_BORDO, linewidths=0.3, alpha=0.65, s=30)
@@ -105,20 +131,22 @@ def grafikleri_ciz(df, kayit_klasoru="macrocenter_proje/docs"):
     cbar.set_label("İndirim (%)", color=KOYU_BORDO, fontweight="bold")
 
     _stil_uygula(ax, "İndirimli Ürünlerde Fiyat ve İndirim Oranı İlişkisi",
-                 f"Toplam {len(indirimli):,} indirimli kayıt içinden rastgele 2.500 örnek",
+                 f"Toplam {sayi_tr(len(indirimli))} indirimli kayıt içinden rastgele {sayi_tr(len(ornek))} örnek",
                  "Satış Fiyatı (₺)", "İndirim Oranı (%)")
-    ax.set_xlim(0, ornek["fiyat"].quantile(0.98))
+    ax.set_xlim(0, max(1, ornek["fiyat"].quantile(0.98)))
     plt.tight_layout()
-    plt.savefig(f"{kayit_klasoru}/4_fiyat_indirim_iliskisi.png", dpi=300, bbox_inches="tight")
-    plt.show()
+    return fig
 
-    # 5. En Çok Kayıt Bulunan İlk 10 Kategori (Değer Etiketli)
+
+def grafik_kategori_dagilim(df):
+    """5. En Çok Kayıt Bulunan İlk 10 Kategori"""
+    sns.set_theme(style="white")
     kat_top10 = df["kategori"].value_counts().head(10).sort_values()
     fig, ax = plt.subplots(figsize=(9, 5))
     bars = ax.barh(kat_top10.index, kat_top10.values, color=ACIK_BORDO, edgecolor=KOYU_BORDO, linewidth=0.5)
     for bar in bars:
         w = bar.get_width()
-        ax.text(w + (kat_top10.max()*0.01), bar.get_y() + bar.get_height()/2, f"{int(w):,}",
+        ax.text(w + (kat_top10.max() * 0.01), bar.get_y() + bar.get_height() / 2, f"{int(w):,}",
                 va="center", ha="left", fontsize=9, fontweight="bold", color=KOYU_BORDO)
 
     _stil_uygula(ax, "En Çok Ürün Kaydı Bulunan İlk 10 Kategori",
@@ -127,8 +155,4 @@ def grafikleri_ciz(df, kayit_klasoru="macrocenter_proje/docs"):
     ax.grid(axis="x", linestyle="--", alpha=0.4, color="#BBBBBB")
     ax.grid(axis="y", visible=False)
     plt.tight_layout()
-    plt.savefig(f"{kayit_klasoru}/5_kategori_dagilimi.png", dpi=300, bbox_inches="tight")
-    plt.show()
-
-    print(f"\nHarika! 5 adet 300 DPI grafik '{kayit_klasoru}' klasörüne kaydedildi.")
-     
+    return fig
